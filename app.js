@@ -52,11 +52,15 @@ const state = {
   
   // Print config
   printConfig: {
+    unitIds: null,
     unitId: null,
     school: 'ALL',
+    batch: 'ALL',
+    band: 'ALL',
     count: 25,
     includeAnswers: false
-  }
+  },
+  printSelectionIds: null
 };
 
 // ============================================================================
@@ -166,6 +170,16 @@ function switchSubject(subj) {
   state.errorFilterSchool = 'ALL';
   state.currentReviewUnitId = 'U1';
   state.drawerOpen = false;
+  state.printSelectionIds = null;
+  state.printConfig = {
+    unitIds: null,
+    unitId: null,
+    school: 'ALL',
+    batch: 'ALL',
+    band: 'ALL',
+    count: 25,
+    includeAnswers: false
+  };
   state.view = 'dashboard';
   updateSubjectThemeUI();
   updateNavBadge();
@@ -230,6 +244,7 @@ function switchUser(uid) {
   const user = USERS.find(u => u.id === uid);
   if (!user) return;
   state.currentUser = user.id;
+  state.printSelectionIds = null;
   localStorage.setItem(ACTIVE_USER_KEY, user.id);
   updateNavUserUI();
   updateNavBadge();
@@ -950,8 +965,12 @@ function bindDashboardEvents() {
     btn.addEventListener('click', () => {
       const uId = btn.getAttribute('data-print-unit');
       state.currentUnitId = uId;
+      state.printConfig.unitIds = [uId];
       state.printConfig.unitId = uId;
       state.printConfig.school = isExamUnitId(uId) ? getExamSchool(uId) : 'ALL';
+      state.printConfig.batch = 'ALL';
+      state.printConfig.band = 'ALL';
+      state.printSelectionIds = null;
       setView('print');
     });
   });
@@ -1810,11 +1829,11 @@ function renderQuizView() {
           </div>
         ` : ''}
 
-        <div class="q-text">${escapeHtml(q.question)}</div>
+        <div class="q-text">${escapeHtml(cleanQuestionStem(q.question))}</div>
 
         ${cardInlineImage ? `
           <div class="diagram-box stem-image-box">
-            <img src="${cardInlineImage}" alt="題目圖表" class="diagram-img stem-inline-img" data-caption="${escapeHtml(q.question)}" />
+            <img src="${cardInlineImage}" alt="題目圖表" class="diagram-img stem-inline-img" data-caption="${escapeHtml(cleanQuestionStem(q.question))}" />
             <span class="diagram-hint">🔍 點擊圖片可放大</span>
           </div>
         ` : ''}
@@ -1835,12 +1854,12 @@ function renderQuizView() {
                 <section class="group-subq-card ${subAns ? (subAns.result === 'ok' ? 'subq-ok' : 'subq-bad') : ''}">
                   <div class="subq-head">
                     <span class="subq-label">${escapeHtml(sub.label || `(${sIdx + 1})`)}</span>
-                    <div class="subq-question">${escapeHtml(sub.question)}</div>
+                    <div class="subq-question">${escapeHtml(cleanQuestionStem(sub.question))}</div>
                     ${statusBadge}
                   </div>
                   ${subImg ? `
                     <div class="diagram-box stem-image-box" style="margin:10px 0;">
-                      <img src="${subImg}" alt="子題圖表" class="diagram-img stem-inline-img" data-caption="${escapeHtml(sub.question)}" />
+                      <img src="${subImg}" alt="子題圖表" class="diagram-img stem-inline-img" data-caption="${escapeHtml(cleanQuestionStem(sub.question))}" />
                       <span class="diagram-hint">🔍 點擊圖片可放大</span>
                     </div>
                   ` : ''}
@@ -2102,7 +2121,12 @@ function recordQuestionOutcome(q, isCorrect, selectedValue, toastOkMsg = '', toa
   if (isCorrect) {
     ccMap[q.id] = (ccMap[q.id] || 0) + 1;
     saveCorrectCounts(ccMap);
-    if (toastOkMsg) showToast(toastOkMsg);
+    if (state.quizMode === 'error_book' && eb.includes(q.id)) {
+      saveErrorBook(eb.filter(id => id !== q.id));
+      showToast(toastOkMsg || '答對了！已從錯題本消除 ✨');
+    } else if (toastOkMsg) {
+      showToast(toastOkMsg);
+    }
   } else {
     ecMap[q.id] = (ecMap[q.id] || 0) + 1;
     saveErrorCounts(ecMap);
@@ -2312,9 +2336,10 @@ function renderErrorBookView() {
           <h2>🔥 ${isSocial() ? '社會科' : '自然科'}終身錯題本 (${errorQuestions.length} 題)</h2>
           <span class="muted">消滅紅點、直到真正掌握所有易錯迷思</span>
         </div>
-        <div style="display:flex; gap: 8px;">
+        <div style="display:flex; gap: 8px; flex-wrap: wrap;">
           ${errorQuestions.length > 0 ? `
             <button class="btn btn-primary" id="btn-start-error-quiz">開始重刷錯題</button>
+            <button class="btn btn-ghost" id="btn-print-error-book">🖨️ 列印錯題卷</button>
           ` : ''}
           <button class="btn btn-ghost" onclick="setView('dashboard')">返回首頁</button>
         </div>
@@ -2367,7 +2392,7 @@ function renderErrorBookView() {
                   <button class="btn btn-ghost btn-sm btn-remove-error" data-qid="${q.id}">✓ 標記已熟練移出</button>
                 </div>
                 ${q.passage ? `<div class="reading-passage" style="margin-bottom:8px;"><div class="passage-content">${escapeHtml(q.passage)}</div></div>` : ''}
-                <div class="q-text" style="font-size: 16px; margin-bottom: 12px;">${idx + 1}. ${escapeHtml(q.question)}</div>
+                <div class="q-text" style="font-size: 16px; margin-bottom: 12px;">${idx + 1}. ${escapeHtml(cleanQuestionStem(q.question))}</div>
                 ${ebImg ? `<div class="diagram-box" style="margin: 8px 0;"><img src="${ebImg}" class="diagram-img" style="max-height: 180px;"></div>` : ''}
                 <div class="dual-explanation" style="margin-top: 10px; padding: 10px;">
                   <div class="exp-core"><p><b>正解：</b>${escapeHtml(ebAns)}${ebCore ? ' — ' + escapeHtml(ebCore) : ''}</p></div>
@@ -2393,6 +2418,17 @@ function bindErrorBookEvents() {
     startQuizSession('錯題專項複習', '徹底搞懂每個失誤點', qs, 'error_book', 'ALL');
   });
 
+  document.getElementById('btn-print-error-book')?.addEventListener('click', () => {
+    state.printConfig.unitIds = ['ERROR_BOOK'];
+    state.printConfig.unitId = 'ERROR_BOOK';
+    state.printConfig.school = state.errorFilterSchool || 'ALL';
+    state.printConfig.batch = 'ALL';
+    state.printConfig.band = 'ALL';
+    state.printConfig.count = 'ALL';
+    state.printSelectionIds = null;
+    setView('print');
+  });
+
   document.querySelectorAll('[data-error-school]').forEach(btn => {
     btn.addEventListener('click', () => {
       state.errorFilterSchool = btn.getAttribute('data-error-school');
@@ -2412,11 +2448,198 @@ function bindErrorBookEvents() {
 }
 
 // ============================================================================
-// 7. A4 考卷列印 (Print View) — 支援單元/段考/題組/題幹切圖/解答卷模式
+// 7. A4 考卷列印 (Print View) — 雙欄設定面板・3 層級聯・QR Code 掃碼對答案
 // ============================================================================
+const DEFAULT_PUBLIC_APP_URL = 'https://ddd8836203.github.io/science_review_6/';
+
+const PRINT_BATCH_DEFS = [
+  { id: 'ALL', label: '全部題型' },
+  { id: 'binary', label: '是非題' },
+  { id: 'mcq', label: '單選題' },
+  { id: 'multi', label: '複選題' },
+  { id: 'group', label: '題組' },
+  { id: 'self_eval', label: '簡答/自評' },
+];
+
+const PRINT_BAND_DEFS = [
+  { id: 'ALL', label: '全部難度' },
+  { id: 'easy', label: '🟢 基礎 ★1' },
+  { id: 'mid', label: '🟡 標準 ★2' },
+  { id: 'hard', label: '🔴 進階 ★3+' },
+];
+
+function cleanQuestionStem(text) {
+  if (window.PrintQRCore && typeof window.PrintQRCore.stripLeadingQuestionNumber === 'function') {
+    return window.PrintQRCore.stripLeadingQuestionNumber(text);
+  }
+  return String(text == null ? '' : text).replace(/^\s*\d+[.．]\s+/, '');
+}
+
+function makeQRCode(url) {
+  const qrLib = (typeof window !== 'undefined' && window.qrcode) || (typeof qrcode !== 'undefined' ? qrcode : null);
+  if (typeof qrLib !== 'function') return '';
+  try {
+    const qr = qrLib(0, 'M');
+    qr.addData(String(url || ''));
+    qr.make();
+    return qr.createSvgTag({ scalable: true });
+  } catch (e) {
+    return '';
+  }
+}
+
+function getPrintBand(q) {
+  const d = (q && q.difficulty) || 2;
+  if (d <= 1) return 'easy';
+  if (d === 2) return 'mid';
+  return 'hard';
+}
+
+function normalizePrintConfig() {
+  const lessons = getActiveLessons();
+  if (!state.printConfig || typeof state.printConfig !== 'object') {
+    state.printConfig = {};
+  }
+  const cfg = state.printConfig;
+  if (!Array.isArray(cfg.unitIds)) {
+    if (cfg.unitId === 'ALL') {
+      cfg.unitIds = lessons.map(u => u.id);
+    } else if (cfg.unitId) {
+      cfg.unitIds = [cfg.unitId];
+    } else {
+      const defUnit = isExamUnitId(state.currentUnitId) ? state.currentUnitId : (lessons[0]?.id || 'U1');
+      cfg.unitIds = [defUnit];
+    }
+    state.printSelectionIds = null;
+  }
+  const validLessonIds = new Set(lessons.map(u => u.id));
+  cfg.unitIds = cfg.unitIds.filter(id => id === 'ERROR_BOOK' || validLessonIds.has(id));
+  if (cfg.unitIds.length === 0) {
+    const defUnit = isExamUnitId(state.currentUnitId) ? state.currentUnitId : (lessons[0]?.id || 'U1');
+    cfg.unitIds = [validLessonIds.has(defUnit) ? defUnit : (lessons[0]?.id || 'U1')];
+  }
+  if (!cfg.school) cfg.school = 'ALL';
+  if (!cfg.batch) cfg.batch = 'ALL';
+  if (!cfg.band) cfg.band = 'ALL';
+  if (cfg.count === undefined || cfg.count === null) cfg.count = 25;
+  return cfg;
+}
+
+function getPrintSchoolsList(normalUnitIds, hasErrorBook) {
+  const examUnits = normalUnitIds.filter(id => isExamUnitId(id));
+  if (examUnits.length === 1) {
+    return getActiveSchools(examUnits[0]);
+  }
+  if (examUnits.length > 1 || (hasErrorBook && state.printConfig?.school && state.printConfig.school !== 'ALL')) {
+    return getMergedErrorSchools();
+  }
+  return [];
+}
+
+function belongsToPrintUnit(q, unitId, schoolKey) {
+  if (isExamUnitId(unitId)) {
+    return q.unitId === unitId && (schoolKey === 'ALL' || q.schoolKey === schoolKey);
+  }
+  return q.unitId === unitId ||
+    q.lessonId === unitId ||
+    q.targetUnitId === unitId ||
+    (Array.isArray(q.secondaryUnitIds) && q.secondaryUnitIds.includes(unitId));
+}
+
+function getPrintCascadeData() {
+  const cfg = normalizePrintConfig();
+  const bank = getActiveQuestionBank();
+  const hasErrorBook = cfg.unitIds.includes('ERROR_BOOK');
+  const normalUnitIds = cfg.unitIds.filter(id => id !== 'ERROR_BOOK');
+
+  const schools = getPrintSchoolsList(normalUnitIds, hasErrorBook);
+  let schoolKey = (schools.length > 0 && cfg.school) ? cfg.school : 'ALL';
+  if (schools.length > 0 && !schools.some(s => s.id === schoolKey)) {
+    schoolKey = 'ALL';
+  }
+  cfg.school = schoolKey;
+
+  let basePool = [];
+  if (hasErrorBook) {
+    const ebSet = new Set(getErrorBook());
+    const errPool = bank.filter(q => ebSet.has(q.id));
+    if (normalUnitIds.length > 0) {
+      basePool = errPool.filter(q => normalUnitIds.some(uId => belongsToPrintUnit(q, uId, schoolKey)));
+    } else {
+      basePool = schoolKey !== 'ALL' ? errPool.filter(q => q.schoolKey === schoolKey) : errPool;
+    }
+  } else {
+    basePool = bank.filter(q => normalUnitIds.some(uId => belongsToPrintUnit(q, uId, schoolKey)));
+  }
+
+  if (window.PrintQRCore && typeof window.PrintQRCore.computeCascadeCounts === 'function') {
+    const cascadeRes = window.PrintQRCore.computeCascadeCounts({
+      basePool,
+      batchDefs: PRINT_BATCH_DEFS,
+      bandDefs: PRINT_BAND_DEFS,
+      activeBatch: cfg.batch || 'ALL',
+      activeBand: cfg.band || 'ALL',
+      getBatch: q => (q && q.type) || '',
+      getBand: getPrintBand,
+    });
+    cfg.batch = cascadeRes.activeBatch;
+    cfg.band = cascadeRes.activeBand;
+    return {
+      ...cascadeRes,
+      hasErrorBook,
+      normalUnitIds,
+      schools,
+      schoolKey,
+    };
+  }
+
+  const batchCounts = { ALL: basePool.length };
+  PRINT_BATCH_DEFS.forEach(b => {
+    if (b.id !== 'ALL') batchCounts[b.id] = basePool.filter(q => ((q && q.type) || '') === b.id).length;
+  });
+  let activeBatch = cfg.batch || 'ALL';
+  if (!PRINT_BATCH_DEFS.some(b => b.id === activeBatch) || (activeBatch !== 'ALL' && (batchCounts[activeBatch] || 0) === 0)) {
+    activeBatch = 'ALL';
+  }
+  cfg.batch = activeBatch;
+
+  const batchPool = activeBatch === 'ALL'
+    ? basePool
+    : basePool.filter(q => ((q && q.type) || '') === activeBatch);
+
+  const bandCounts = { ALL: batchPool.length };
+  PRINT_BAND_DEFS.forEach(bd => {
+    if (bd.id !== 'ALL') bandCounts[bd.id] = batchPool.filter(q => getPrintBand(q) === bd.id).length;
+  });
+  let activeBand = cfg.band || 'ALL';
+  if (!PRINT_BAND_DEFS.some(bd => bd.id === activeBand) || (activeBand !== 'ALL' && (bandCounts[activeBand] || 0) === 0)) {
+    activeBand = 'ALL';
+  }
+  cfg.band = activeBand;
+
+  const pool = activeBand === 'ALL'
+    ? batchPool
+    : batchPool.filter(q => getPrintBand(q) === activeBand);
+
+  return {
+    basePool,
+    batchPool,
+    pool,
+    batchCounts,
+    bandCounts,
+    activeBatch,
+    activeBand,
+    hasErrorBook,
+    normalUnitIds,
+    schools,
+    schoolKey,
+  };
+}
+
 function renderPrintItemHtml(item, labelPrefix, includeAnswers) {
   const inlineImg = item.stemImage || item.image;
   const tTag = item.type === 'binary' ? '是非題' : item.type === 'multi' ? '複選題' : item.type === 'match' ? '配合題' : item.type === 'self_eval' ? '簡答/紙筆題' : '選擇題';
+  const cleanStem = cleanQuestionStem(item.question);
   let bodyHtml = '';
 
   if ((item.type === 'mcq' || item.type === 'match') && item.options) {
@@ -2454,7 +2677,7 @@ function renderPrintItemHtml(item, labelPrefix, includeAnswers) {
 
   return `
     <div class="print-q-item">
-      <div class="print-q-stem"><b>${escapeHtml(labelPrefix)} [${tTag}]</b> ${escapeHtml(item.question)} ${item.type === 'binary' ? bodyHtml : ''}</div>
+      <div class="print-q-stem"><b>${escapeHtml(labelPrefix)} [${tTag}]</b> ${escapeHtml(cleanStem)} ${item.type === 'binary' ? bodyHtml : ''}</div>
       ${inlineImg ? `<div class="print-q-img"><img src="${inlineImg}" alt="試題附圖"></div>` : ''}
       ${item.type !== 'binary' ? bodyHtml : ''}
       ${ansHtml}
@@ -2462,112 +2685,415 @@ function renderPrintItemHtml(item, labelPrefix, includeAnswers) {
   `;
 }
 
-function renderPrintView() {
+function buildPaperSheetHtml(cascade) {
+  const cfg = state.printConfig;
   const lessons = getActiveLessons();
-  const unitId = state.printConfig.unitId || (isExamUnitId(state.currentUnitId) ? state.currentUnitId : (lessons[0]?.id || 'U1'));
-  const isExam = isExamUnitId(unitId);
-  const schools = isExam ? getActiveSchools(unitId) : [];
-  const schoolKey = isExam ? (state.printConfig.school || getExamSchool(unitId) || 'ALL') : 'ALL';
-  const countLim = state.printConfig.count || 25;
-  const includeAns = !!state.printConfig.includeAnswers;
+  const bank = getActiveQuestionBank();
+  const { pool, hasErrorBook, normalUnitIds, schools, schoolKey, activeBatch } = cascade;
+  const includeAns = !!cfg.includeAnswers;
+  const curUser = getCurrentUserObj();
 
-  let pool = unitId === 'ALL' ? getActiveQuestionBank() : getFilteredQuestions(unitId, schoolKey);
-  if (countLim !== 'ALL' && Number(countLim) > 0) {
-    pool = pool.slice(0, Number(countLim));
+  if (pool.length === 0) {
+    state.printSelectionIds = null;
+    return `
+      <div class="print-page glass" style="padding: 60px 36px; text-align: center; color: var(--ink-3);">
+        <div style="font-size: 48px; margin-bottom: 12px;">📑</div>
+        <h3 style="font-size: 16pt; color: var(--ink); margin-bottom: 8px;">目前條件下無可出題目（可用 0 題）</h3>
+        <p style="font-size: 11.5pt; line-height: 1.7;">
+          ${hasErrorBook
+            ? `【${escapeHtml(curUser.name)}】在所選條件中目前沒有待消滅的錯題喔！`
+            : '請嘗試切換題型分類、難度分級或勾選其他單元範圍。'}
+        </p>
+      </div>
+    `;
   }
 
-  const uObj = lessons.find(u => u.id === unitId);
-  const sObj = isExam ? schools.find(s => s.id === schoolKey) : null;
-  const sourceLabel = unitId === 'ALL'
-    ? '全冊精選混合卷'
-    : isExam
-      ? `${uObj?.title || unitId}（${sObj ? sObj.shortName : '全部學校'}）`
-      : (uObj?.title || unitId);
+  const limit = cfg.count === 'ALL'
+    ? pool.length
+    : Math.min(pool.length, Math.max(1, Number(cfg.count) || 25));
+
+  let selected = [];
+  if (Array.isArray(state.printSelectionIds) && state.printSelectionIds.length > 0) {
+    selected = state.printSelectionIds.map(id => pool.find(q => q.id === id)).filter(Boolean);
+  }
+  if (selected.length === 0) {
+    if (pool.length <= limit) {
+      selected = [...pool];
+    } else {
+      const shuffled = [...pool].sort(() => Math.random() - 0.5);
+      selected = shuffled.slice(0, limit);
+      if (activeBatch === 'ALL' || activeBatch === 'group') {
+        const mockGroup = pool.find(q => q.id === 'TEST_MOCK_GROUP_01');
+        if (mockGroup && !selected.some(q => q.id === mockGroup.id)) {
+          selected[selected.length - 1] = mockGroup;
+        } else if (selected.every(q => q.type !== 'group')) {
+          const anyGroup = pool.find(q => q.type === 'group');
+          if (anyGroup) selected[selected.length - 1] = anyGroup;
+        }
+      }
+    }
+    state.printSelectionIds = selected.map(q => q.id);
+  }
+
+  let checkUrl = '';
+  if (window.PrintQRCore && typeof window.PrintQRCore.buildPrintQrUrl === 'function') {
+    checkUrl = window.PrintQRCore.buildPrintQrUrl({
+      defaultPublicUrl: DEFAULT_PUBLIC_APP_URL,
+      user: state.currentUser,
+      mode: hasErrorBook ? 'error_book' : '',
+      subj: state.subject,
+      selected,
+      bank,
+    });
+  } else {
+    const proto = (typeof window !== 'undefined' && window.location && window.location.protocol) || '';
+    const host = (typeof window !== 'undefined' && window.location && window.location.hostname) || '';
+    const isLocalHost = proto === 'file:' || host === 'localhost' || host === '127.0.0.1' || host === '::1' || !host;
+    const qrBaseUrl = isLocalHost ? DEFAULT_PUBLIC_APP_URL : `${window.location.origin}${window.location.pathname}`;
+    const qIds = selected.map(q => encodeURIComponent(q.id)).join(',');
+    const modeParam = hasErrorBook ? '&mode=error_book' : '';
+    checkUrl = `${qrBaseUrl}?user=${encodeURIComponent(state.currentUser)}${modeParam}&subj=${encodeURIComponent(state.subject)}&quiz_ids=${qIds}`;
+  }
+  const qrSvg = makeQRCode(checkUrl);
+
+  const sObj = schools.find(s => s.id === schoolKey);
+  const unitNames = normalUnitIds.map(uId => {
+    const uObj = lessons.find(u => u.id === uId);
+    return uObj ? uObj.title : uId;
+  }).join('、');
+  let sourceLabel = unitNames || '全冊精選混合卷';
+  if (hasErrorBook) {
+    sourceLabel = unitNames ? `🔥 ${curUser.name} 錯題本 ∩ ${unitNames}` : `🔥 ${curUser.name} 個人錯題本`;
+  }
+  if (schools.length > 0 && sObj && schoolKey !== 'ALL') {
+    sourceLabel += `（${sObj.shortName}）`;
+  } else if (normalUnitIds.some(id => isExamUnitId(id))) {
+    sourceLabel += '（全部學校）';
+  }
+
   const subjHeading = isSocial() ? '國小六年級上學期 社會科評量試卷' : '國小六年級上學期 自然科學評量試卷';
 
   return `
-    <div class="view print-view">
-      <div class="no-print section-title" style="flex-wrap:wrap; gap:12px;">
-        <div>
-          <h2>🖨️ A4 實體考卷生成與列印</h2>
-          <span class="muted">支援題組、原卷插圖直印與「學生空白卷／附解答卷」切換</span>
-        </div>
-        <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
-          <select id="print-unit-select" class="exam-school-select" style="width:auto; min-width:190px;">
-            <option value="ALL" ${unitId === 'ALL' ? 'selected' : ''}>全冊綜合 (${getActiveQuestionBank().length} 題)</option>
-            ${lessons.map(u => `<option value="${u.id}" ${unitId === u.id ? 'selected' : ''}>${escapeHtml(u.title)}</option>`).join('')}
-          </select>
-          ${isExam && schools.length > 0 ? `
-            <select id="print-school-select" class="exam-school-select" style="width:auto; min-width:150px;">
-              ${schools.map(s => `<option value="${s.id}" ${schoolKey === s.id ? 'selected' : ''}>${escapeHtml(s.shortName)}</option>`).join('')}
-            </select>
-          ` : ''}
-          <select id="print-count-select" class="exam-school-select" style="width:auto; min-width:100px;">
-            <option value="25" ${String(countLim) === '25' ? 'selected' : ''}>前 25 題</option>
-            <option value="50" ${String(countLim) === '50' ? 'selected' : ''}>前 50 題</option>
-            <option value="ALL" ${String(countLim) === 'ALL' ? 'selected' : ''}>全部印出</option>
-          </select>
-          <label class="print-ans-toggle">
-            <input type="checkbox" id="print-include-ans" ${includeAns ? 'checked' : ''}>
-            <span>附解答詳解</span>
-          </label>
-          <button class="btn btn-primary" onclick="window.print()">🖨️ 立即列印</button>
-          <button class="btn btn-ghost" onclick="setView('dashboard')">返回</button>
-        </div>
-      </div>
-
-      <div class="print-page glass" style="background:#fff; color:#000; padding: 28px; border-radius: 8px;">
-        <div class="print-header" style="text-align:center; border-bottom: 2px solid #000; padding-bottom: 12px; margin-bottom: 20px;">
-          <h2 style="font-size: 19pt; margin-bottom: 4px;">${subjHeading}${includeAns ? '（詳解教師版）' : ''}</h2>
-          <p style="margin: 0; font-size: 11pt;">範圍：${escapeHtml(sourceLabel)}（共 ${pool.length} 題） ｜ 得分：__________</p>
-          <div style="display: flex; justify-content: space-around; margin-top: 10px; font-size: 11pt;">
+    <div class="print-page glass">
+      <div class="print-header print-header-grid">
+        <div style="text-align:center;">
+          <h2 style="font-size: 18pt; margin-bottom: 4px;">${subjHeading}${includeAns ? '（詳解教師版）' : ''}</h2>
+          <p style="margin: 0; font-size: 11pt;">範圍：${escapeHtml(sourceLabel)}（共 ${selected.length} 題${pool.length !== selected.length ? `／可用 ${pool.length} 題` : ''}） ｜ 得分：__________</p>
+          <div style="display: flex; justify-content: space-around; margin-top: 10px; font-size: 11pt; gap: 10px; flex-wrap: wrap;">
             <span>六年 _____ 班</span>
             <span>座號：_____ 號</span>
             <span>姓名：_______________</span>
           </div>
         </div>
+        ${qrSvg ? `
+          <div class="paper-qr">
+            ${qrSvg}
+            <div>📱 掃碼對答案</div>
+          </div>
+        ` : ''}
+      </div>
 
-        <div class="print-questions-flow">
-          ${pool.map((q, idx) => {
-            if (q.type === 'group') {
-              const gImg = q.stemImage || q.image;
-              return `
-                <div class="print-q-item print-group-box">
-                  <div class="print-q-stem"><b>(${idx + 1}) [題組]</b> ${escapeHtml(q.question)}</div>
-                  ${q.passage ? `<div class="print-passage">${escapeHtml(q.passage)}</div>` : ''}
-                  ${gImg ? `<div class="print-q-img"><img src="${gImg}" alt="題組附圖"></div>` : ''}
-                  <div class="print-subq-list">
-                    ${(q.subQuestions || []).map((sub, sIdx) => renderPrintItemHtml(sub, sub.label || `(${sIdx + 1})`, includeAns)).join('')}
-                  </div>
+      <div class="print-questions-flow">
+        ${selected.map((q, idx) => {
+          if (q.type === 'group') {
+            const gImg = q.stemImage || q.image;
+            const cleanGroupStem = cleanQuestionStem(q.question);
+            return `
+              <div class="print-q-item print-group-box">
+                <div class="print-q-stem"><b>(${idx + 1}) [題組]</b> ${escapeHtml(cleanGroupStem)}</div>
+                ${q.passage ? `<div class="print-passage">${escapeHtml(q.passage)}</div>` : ''}
+                ${gImg ? `<div class="print-q-img"><img src="${gImg}" alt="題組附圖"></div>` : ''}
+                <div class="print-subq-list">
+                  ${(q.subQuestions || []).map((sub, sIdx) => renderPrintItemHtml(sub, sub.label || `(${sIdx + 1})`, includeAns)).join('')}
                 </div>
-              `;
-            }
-            return renderPrintItemHtml(q, `(${idx + 1})`, includeAns);
-          }).join('')}
-        </div>
+              </div>
+            `;
+          }
+          return renderPrintItemHtml(q, `(${idx + 1})`, includeAns);
+        }).join('')}
       </div>
     </div>
   `;
 }
 
+function renderPaperSheet() {
+  const container = document.getElementById('paper-container');
+  if (!container) return;
+  const cascade = getPrintCascadeData();
+  container.innerHTML = buildPaperSheetHtml(cascade);
+}
+
+function renderPrintSchoolSelectHtml(cascade) {
+  if (!cascade.schools || cascade.schools.length === 0) return '';
+  return `
+    <div class="field" style="margin-top: 10px; margin-bottom: 0;">
+      <label for="print-school-select">段考學校篩選：</label>
+      <select id="print-school-select" class="exam-school-select" style="width:100%;">
+        ${cascade.schools.map(s => `<option value="${s.id}" ${cascade.schoolKey === s.id ? 'selected' : ''}>${escapeHtml(s.shortName)}</option>`).join('')}
+      </select>
+    </div>
+  `;
+}
+
+function renderPrintView() {
+  const cascade = getPrintCascadeData();
+  const cfg = state.printConfig;
+  const lessons = getActiveLessons();
+  const eb = getErrorBook();
+  const isErrChecked = cfg.unitIds.includes('ERROR_BOOK');
+  const errDisabled = eb.length === 0 && !isErrChecked;
+
+  const errorBookCheckHtml = `
+    <label class="unit-error-book ${errDisabled ? 'disabled' : ''}" title="${eb.length === 0 ? '目前沒有待消滅的錯題' : '從個人錯題本中出題'}">
+      <input type="checkbox" value="ERROR_BOOK" ${isErrChecked ? 'checked' : ''} ${errDisabled ? 'disabled' : ''} data-print-unit-toggle>
+      <span>🔥 個人錯題本 (${eb.length} 題)</span>
+    </label>
+  `;
+
+  const unitChecksHtml = errorBookCheckHtml + lessons.map(u => {
+    const chk = cfg.unitIds.includes(u.id) ? 'checked' : '';
+    const labelText = u.isExam ? `🏆 ${u.title}` : u.title;
+    return `
+      <label>
+        <input type="checkbox" value="${u.id}" ${chk} data-print-unit-toggle>
+        <span>${escapeHtml(labelText)}</span>
+      </label>
+    `;
+  }).join('');
+
+  const batchChipsHtml = PRINT_BATCH_DEFS.map(b => {
+    const cnt = cascade.batchCounts[b.id] || 0;
+    const isOn = cascade.activeBatch === b.id;
+    const disabled = b.id !== 'ALL' && cnt === 0 ? 'disabled' : '';
+    return `<button type="button" class="chip ${isOn ? 'on' : ''}" data-print-batch="${b.id}" ${disabled}>${b.label} <small>(${cnt})</small></button>`;
+  }).join('');
+
+  const bandChipsHtml = PRINT_BAND_DEFS.map(bd => {
+    const cnt = cascade.bandCounts[bd.id] || 0;
+    const isOn = cascade.activeBand === bd.id;
+    const disabled = bd.id !== 'ALL' && cnt === 0 ? 'disabled' : '';
+    return `<button type="button" class="chip ${isOn ? 'on' : ''}" data-print-band="${bd.id}" ${disabled}>${bd.label} <small>(${cnt})</small></button>`;
+  }).join('');
+
+  const totalAvail = cascade.pool.length;
+  const sliderMin = totalAvail > 0 ? 1 : 0;
+  const sliderMax = totalAvail > 0 ? totalAvail : 1;
+  let sliderVal = cfg.count === 'ALL' ? totalAvail : (Number(cfg.count) || 25);
+  if (totalAvail === 0) {
+    sliderVal = 0;
+  } else {
+    sliderVal = Math.min(totalAvail, Math.max(1, sliderVal));
+  }
+
+  const includeAns = !!cfg.includeAnswers;
+  const paperHtml = buildPaperSheetHtml(cascade);
+
+  return `
+    <div class="view print-setup">
+      <aside class="glass setup-panel no-print">
+        <h3>🖨️ A4 ${isSocial() ? '社會科' : '自然科'}考卷設定</h3>
+
+        <div class="field">
+          <label>輸出模式（同批題目即時切換）：</label>
+          <div class="seg" id="print-ans-mode-seg">
+            <button type="button" class="chip ${!includeAns ? 'on' : ''}" data-print-ans-mode="student">📄 學生空白卷</button>
+            <button type="button" class="chip ${includeAns ? 'on' : ''}" data-print-ans-mode="parent">🔑 附解答詳解</button>
+          </div>
+        </div>
+
+        <div class="field">
+          <label>1. 選擇出題範圍（可複選）：</label>
+          <div class="check-list">${unitChecksHtml}</div>
+          <div id="print-school-wrap">${renderPrintSchoolSelectHtml(cascade)}</div>
+        </div>
+
+        <div class="field">
+          <label>2. 題型分類（級聯）：</label>
+          <div class="seg" id="print-batch-seg">${batchChipsHtml}</div>
+        </div>
+
+        <div class="field">
+          <label>3. 難度分級（級聯）：</label>
+          <div class="seg" id="print-band-seg">${bandChipsHtml}</div>
+        </div>
+
+        <div class="field">
+          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px; gap:6px;">
+            <label style="margin-bottom:0;">題目數量（可用 <span id="avail-pool-count">${totalAvail}</span> 題）：</label>
+            <button type="button" class="btn btn-ghost btn-sm" id="btn-print-pick-all" style="padding:3px 9px; font-size:12px;" ${totalAvail === 0 ? 'disabled' : ''}>⚡ 全部印出</button>
+          </div>
+          <div class="range-row">
+            <input type="range" id="print-q-count" min="${sliderMin}" max="${sliderMax}" value="${sliderVal}" ${totalAvail === 0 ? 'disabled' : ''}>
+            <b id="print-q-count-val">${sliderVal}</b>
+          </div>
+        </div>
+
+        <button class="btn btn-primary btn-lg btn-block" id="btn-do-print">
+          🖨️ 立即列印此考卷 (A4)
+        </button>
+        <button class="btn btn-ghost btn-block" id="btn-shuffle-print" style="margin-top: 8px;">
+          🎲 換一批題目
+        </button>
+        <button class="btn btn-ghost btn-block" id="btn-print-back" style="margin-top: 8px;">
+          ← 返回首頁
+        </button>
+      </aside>
+
+      <section class="preview-wrap">
+        <div id="paper-container">${paperHtml}</div>
+      </section>
+    </div>
+  `;
+}
+
 function bindPrintEvents() {
-  document.getElementById('print-unit-select')?.addEventListener('change', (e) => {
-    state.printConfig.unitId = e.target.value;
-    state.printConfig.school = 'ALL';
-    render();
+  const app = document.getElementById('app');
+  if (!app) return;
+
+  const bindSchoolSelect = () => {
+    document.getElementById('print-school-select')?.addEventListener('change', (e) => {
+      state.printConfig.school = e.target.value;
+      state.printSelectionIds = null;
+      syncPrintControlsUI();
+      renderPaperSheet();
+    });
+  };
+
+  const syncPrintControlsUI = () => {
+    const next = getPrintCascadeData();
+
+    const schoolWrap = document.getElementById('print-school-wrap');
+    if (schoolWrap) {
+      schoolWrap.innerHTML = renderPrintSchoolSelectHtml(next);
+      bindSchoolSelect();
+    }
+
+    app.querySelectorAll('[data-print-batch]').forEach(btn => {
+      const bId = btn.getAttribute('data-print-batch');
+      const cnt = next.batchCounts[bId] || 0;
+      btn.classList.toggle('on', state.printConfig.batch === bId);
+      btn.disabled = bId !== 'ALL' && cnt === 0;
+      const sm = btn.querySelector('small');
+      if (sm) sm.textContent = `(${cnt})`;
+    });
+
+    app.querySelectorAll('[data-print-band]').forEach(btn => {
+      const bdId = btn.getAttribute('data-print-band');
+      const cnt = next.bandCounts[bdId] || 0;
+      btn.classList.toggle('on', state.printConfig.band === bdId);
+      btn.disabled = bdId !== 'ALL' && cnt === 0;
+      const sm = btn.querySelector('small');
+      if (sm) sm.textContent = `(${cnt})`;
+    });
+
+    const avail = next.pool.length;
+    const cntEl = document.getElementById('avail-pool-count');
+    if (cntEl) cntEl.textContent = avail;
+    const pickAllBtn = document.getElementById('btn-print-pick-all');
+    if (pickAllBtn) pickAllBtn.disabled = avail === 0;
+
+    const rInput = document.getElementById('print-q-count');
+    const rVal = document.getElementById('print-q-count-val');
+    if (rInput && rVal) {
+      rInput.min = avail > 0 ? 1 : 0;
+      rInput.max = avail > 0 ? avail : 1;
+      rInput.disabled = avail === 0;
+      let val = state.printConfig.count === 'ALL' ? avail : (Number(state.printConfig.count) || 25);
+      if (avail === 0) {
+        val = 0;
+      } else {
+        val = Math.min(avail, Math.max(1, val));
+        if (state.printConfig.count !== 'ALL') state.printConfig.count = val;
+      }
+      rInput.value = val;
+      rVal.textContent = val;
+    }
+  };
+
+  bindSchoolSelect();
+
+  app.querySelectorAll('[data-print-ans-mode]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const mode = btn.getAttribute('data-print-ans-mode');
+      state.printConfig.includeAnswers = mode === 'parent';
+      app.querySelectorAll('[data-print-ans-mode]').forEach(b => b.classList.remove('on'));
+      btn.classList.add('on');
+      renderPaperSheet();
+    });
   });
-  document.getElementById('print-school-select')?.addEventListener('change', (e) => {
-    state.printConfig.school = e.target.value;
-    render();
+
+  app.querySelectorAll('[data-print-unit-toggle]').forEach(chk => {
+    chk.addEventListener('change', () => {
+      const uId = chk.value;
+      if (chk.checked) {
+        if (!state.printConfig.unitIds.includes(uId)) state.printConfig.unitIds.push(uId);
+      } else {
+        state.printConfig.unitIds = state.printConfig.unitIds.filter(x => x !== uId);
+      }
+      if (state.printConfig.unitIds.length === 0) {
+        chk.checked = true;
+        state.printConfig.unitIds.push(uId);
+        showToast('至少勾選一個出題範圍！');
+        return;
+      }
+      state.printConfig.unitId = state.printConfig.unitIds[0] || null;
+      state.printSelectionIds = null;
+      syncPrintControlsUI();
+      renderPaperSheet();
+    });
   });
-  document.getElementById('print-count-select')?.addEventListener('change', (e) => {
-    state.printConfig.count = e.target.value;
-    render();
+
+  app.querySelectorAll('[data-print-batch]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      if (btn.disabled) return;
+      state.printConfig.batch = btn.getAttribute('data-print-batch') || 'ALL';
+      state.printSelectionIds = null;
+      syncPrintControlsUI();
+      renderPaperSheet();
+    });
   });
-  document.getElementById('print-include-ans')?.addEventListener('change', (e) => {
-    state.printConfig.includeAnswers = e.target.checked;
-    render();
+
+  app.querySelectorAll('[data-print-band]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      if (btn.disabled) return;
+      state.printConfig.band = btn.getAttribute('data-print-band') || 'ALL';
+      state.printSelectionIds = null;
+      syncPrintControlsUI();
+      renderPaperSheet();
+    });
   });
+
+  const rangeInput = document.getElementById('print-q-count');
+  const rangeVal = document.getElementById('print-q-count-val');
+  rangeInput?.addEventListener('input', () => {
+    state.printConfig.count = parseInt(rangeInput.value, 10) || 1;
+    if (rangeVal) rangeVal.textContent = state.printConfig.count;
+    state.printSelectionIds = null;
+    renderPaperSheet();
+  });
+
+  document.getElementById('btn-print-pick-all')?.addEventListener('click', () => {
+    const next = getPrintCascadeData();
+    if (next.pool.length === 0) return;
+    state.printConfig.count = next.pool.length;
+    if (rangeInput && rangeVal) {
+      rangeInput.max = next.pool.length;
+      rangeInput.value = next.pool.length;
+      rangeVal.textContent = next.pool.length;
+    }
+    state.printSelectionIds = null;
+    renderPaperSheet();
+    showToast(`已設定全部印出共 ${next.pool.length} 題！`);
+  });
+
+  document.getElementById('btn-shuffle-print')?.addEventListener('click', () => {
+    state.printSelectionIds = null;
+    renderPaperSheet();
+    showToast('🎲 已隨機換一批考卷題目！');
+  });
+
+  document.getElementById('btn-do-print')?.addEventListener('click', () => window.print());
+  document.getElementById('btn-print-back')?.addEventListener('click', () => setView('dashboard'));
 }
 
 // ============================================================================
@@ -3151,6 +3677,80 @@ window.addEventListener('keydown', (e) => {
   }
 });
 
+function checkDeepLinkOnLoad() {
+  if (typeof window === 'undefined' || !window.location) return false;
+  const search = window.location.search || '';
+  if (!search) return false;
+  const params = new URLSearchParams(search);
+
+  const subjParam = (params.get('subj') || '').trim();
+  if ((subjParam === 'science' || subjParam === 'social') && state.subject !== subjParam) {
+    state.subject = subjParam;
+    localStorage.setItem(ACTIVE_SUBJECT_KEY, subjParam);
+    state.examSchool = 'ALL';
+    state.examSchoolByUnit = { EXAM_MID1: 'ALL', EXAM_MID2: 'ALL' };
+    state.errorFilterSchool = 'ALL';
+    state.currentReviewUnitId = 'U1';
+    state.drawerOpen = false;
+    state.printSelectionIds = null;
+    updateSubjectThemeUI();
+  }
+
+  const userParam = (params.get('user') || '').trim();
+  if (userParam && USERS.some(u => u.id === userParam)) {
+    state.currentUser = userParam;
+    localStorage.setItem(ACTIVE_USER_KEY, userParam);
+    updateNavUserUI();
+    updateNavBadge();
+  }
+
+  const bank = getActiveQuestionBank();
+  let resolved = null;
+  if (window.PrintQRCore && typeof window.PrintQRCore.resolveOrderedItemsFromParams === 'function') {
+    resolved = window.PrintQRCore.resolveOrderedItemsFromParams(search, bank);
+  } else {
+    const qIdsParam = (params.get('quiz_ids') || '').trim();
+    const byId = new Map(bank.map(q => [q.id, q]));
+    const seen = new Set();
+    const items = [];
+    if (qIdsParam) {
+      for (const rawId of qIdsParam.split(',')) {
+        const id = rawId.trim();
+        if (!id || seen.has(id)) continue;
+        const found = byId.get(id);
+        if (found) {
+          seen.add(id);
+          items.push(found);
+        }
+      }
+    }
+    resolved = {
+      items,
+      modeParam: (params.get('mode') || '').trim(),
+    };
+  }
+
+  if (resolved && Array.isArray(resolved.items) && resolved.items.length > 0) {
+    if (window.history && typeof window.history.replaceState === 'function') {
+      window.history.replaceState({}, document.title, window.location.pathname);
+    }
+    const isErrMode = resolved.modeParam === 'error_book';
+    const subjLabel = isSocial() ? '社會科' : '自然科';
+    const title = isErrMode
+      ? `🔥 ${subjLabel} A4 錯題卷掃碼對答案 (${resolved.items.length}題)`
+      : `🖨️ ${subjLabel} A4 考卷掃碼對答案 (${resolved.items.length}題)`;
+    const subtitle = isErrMode
+      ? '答對即自動從錯題本消滅'
+      : '依實體試卷題號順序進行互動對答案';
+    startQuizSession(title, subtitle, resolved.items, isErrMode ? 'error_book' : 'qr_sheet', 'ALL');
+    showToast(isErrMode
+      ? '📱 已載入 A4 錯題消滅卷，答對自動消滅錯題！'
+      : '📱 已載入 A4 考卷專屬題目，開始對答案！');
+    return true;
+  }
+  return false;
+}
+
 // 啟動入口
 document.addEventListener('DOMContentLoaded', () => {
   document.getElementById('lightbox-close')?.addEventListener('click', closeLightbox);
@@ -3186,7 +3786,9 @@ document.addEventListener('DOMContentLoaded', () => {
   updateSubjectThemeUI();
   updateNavUserUI();
   updateNavBadge();
-  render();
+  if (!checkDeepLinkOnLoad()) {
+    render();
+  }
 
   // 若已配置 Firebase 雲端資料庫網址，於啟動時自動拉取雲端進度進行雙向合併
   if (state.cloudDbUrl) {
